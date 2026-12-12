@@ -107,6 +107,10 @@ channels:
     max_daily_connections: 20
     max_daily_messages: 10
 
+brain:
+  provider: "gemini"
+  model: "gemini-2.5-flash"
+
 usage:
   max_daily_claude_percent: 80
   heartbeat_interval_minutes: 15

@@ -1245,10 +1245,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 document.getElementById('outreach-cfg-provider').value = cfg.email?.provider || 'gmail';
                 document.getElementById('outreach-cfg-limit').value = cfg.email?.max_daily_sends || 50;
                 document.getElementById('outreach-cfg-mode').value = cfg.email?.require_approval ? 'approval' : 'autopilot';
+                document.getElementById('outreach-cfg-brain').value = cfg.brain?.provider || 'gemini';
+                document.getElementById('outreach-cfg-model').value = cfg.brain?.model || 'gemini-2.5-flash';
             } catch (_) {}
             try {
                 const envSt = await outreachFetch('/api/outreach/env-status');
                 const k = envSt.keys || {};
+                document.getElementById('outreach-env-gemini').value = k.GEMINI_API_KEY || '';
                 document.getElementById('outreach-env-gmail-id').value = k.GMAIL_CLIENT_ID || '';
                 document.getElementById('outreach-env-gmail-secret').value = k.GMAIL_CLIENT_SECRET || '';
                 document.getElementById('outreach-env-smtp-host').value = k.SMTP_HOST || '';
@@ -1383,6 +1386,10 @@ document.addEventListener('DOMContentLoaded', () => {
                                 max_daily_sends: parseInt(document.getElementById('outreach-cfg-limit').value, 10) || 50,
                                 require_approval: document.getElementById('outreach-cfg-mode').value === 'approval',
                             },
+                            brain: {
+                                provider: document.getElementById('outreach-cfg-brain').value,
+                                model: document.getElementById('outreach-cfg-model').value.trim(),
+                            },
                         }),
                     });
                     alert('Sellbird campaign & mail configuration saved!');
@@ -1404,6 +1411,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const res = await outreachFetch('/api/outreach/env', {
                         method: 'POST',
                         body: JSON.stringify({
+                            GEMINI_API_KEY: document.getElementById('outreach-env-gemini').value.trim(),
                             GMAIL_CLIENT_ID: document.getElementById('outreach-env-gmail-id').value.trim(),
                             GMAIL_CLIENT_SECRET: document.getElementById('outreach-env-gmail-secret').value.trim(),
                             SMTP_HOST: smtpHost,

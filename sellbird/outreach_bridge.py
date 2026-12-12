@@ -226,11 +226,19 @@ def _setup_diagnostics() -> dict[str, Any]:
     if not env_exists:
         issues.append("Missing sellbird/.env (copy sellbird/.env.example to sellbird/.env and add your keys)")
 
-    brain_cli = _find_cli(brain_provider)
-    if not brain_cli:
-        issues.append(
-            f"AI CLI '{brain_provider}' not found on PATH. Install and sign in to Claude Code CLI (`claude login`) or Codex CLI."
-        )
+    if brain_provider == "gemini":
+        brain_ok = _has_env("GEMINI_API_KEY") or _has_env("GOOGLE_API_KEY")
+        if not brain_ok:
+            issues.append(
+                "Add GEMINI_API_KEY in Campaign & Mail Settings (get a free key at https://aistudio.google.com/apikey)"
+            )
+    else:
+        brain_cli = _find_cli(brain_provider)
+        brain_ok = bool(brain_cli)
+        if not brain_ok:
+            issues.append(
+                f"AI CLI '{brain_provider}' not found on PATH. Switch AI Brain to Gemini (with GEMINI_API_KEY) or install Claude/Codex CLI."
+            )
 
     if email_provider == "gmail":
         gmail_oauth = _has_env("GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET")
@@ -265,7 +273,7 @@ def _setup_diagnostics() -> dict[str, Any]:
     return {
         "email_provider": email_provider,
         "brain_provider": brain_provider,
-        "brain_cli_installed": bool(brain_cli),
+        "brain_cli_installed": brain_ok,
         "email_ready": email_ready,
         "verifier_ready": verifier_ready,
         "autopilot": autopilot,
@@ -581,9 +589,14 @@ async def get_outreach_config():
     offer = product.get("offer") or {}
     icp = data.get("icp") or {}
     email_cfg = (data.get("channels") or {}).get("email") or {}
+    brain_cfg = data.get("brain") or {}
     usage_cfg = data.get("usage") or {}
     return {
         "file": cfg_path.name,
+        "brain": {
+            "provider": brain_cfg.get("provider", "gemini"),
+            "model": brain_cfg.get("model", "gemini-2.5-flash"),
+        },
         "persona": {
             "name": persona.get("name", ""),
             "company": persona.get("company", ""),
@@ -651,6 +664,13 @@ async def update_outreach_config(request: Request):
         if "require_approval" in body["email"]:
             email_cfg["require_approval"] = bool(body["email"]["require_approval"])
 
+    if isinstance(body.get("brain"), dict):
+        brain_cfg = data.setdefault("brain", {})
+        if body["brain"].get("provider") in ("gemini", "claude", "codex"):
+            brain_cfg["provider"] = body["brain"]["provider"]
+        if "model" in body["brain"]:
+            brain_cfg["model"] = str(body["brain"]["model"]).strip()
+
     if "heartbeat_interval_minutes" in body:
         data.setdefault("usage", {})["heartbeat_interval_minutes"] = max(
             1, min(int(body["heartbeat_interval_minutes"]), 120)
@@ -685,6 +705,7 @@ async def trigger_gmail_auth():
 
 
 _ALLOWED_ENV_KEYS = (
+    "GEMINI_API_KEY",
     "GMAIL_CLIENT_ID",
     "GMAIL_CLIENT_SECRET",
     "SMTP_HOST",
