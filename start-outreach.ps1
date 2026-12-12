@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $SellbirdDir = Join-Path $Root "sellbird"
@@ -21,7 +21,7 @@ $EnvFile = Join-Path $SellbirdDir ".env"
 $EnvExample = Join-Path $SellbirdDir ".env.example"
 if (-not (Test-Path $EnvFile) -and (Test-Path $EnvExample)) {
     Copy-Item $EnvExample $EnvFile
-    Write-Host "[!] Created sellbird\.env from .env.example — configure your Gmail/SMTP & Verifier keys in the Admin Panel or sellbird\.env." -ForegroundColor Yellow
+    Write-Host "[!] Created sellbird\.env from .env.example - configure your Gmail/SMTP and Verifier keys in the Admin Panel or sellbird\.env." -ForegroundColor Yellow
 }
 
 Write-Host "[3/3] Starting Young Tech Sellbird Outreach Bridge..." -ForegroundColor Green
