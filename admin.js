@@ -1026,6 +1026,421 @@ document.addEventListener('DOMContentLoaded', () => {
             console.error("Firebase Materials Error:", error);
         });
 
+        // --- Automated Client Outreach (Sellbird Bridge) ---
+        const outreachSection = document.getElementById('outreach');
+        const bridgeUrlInput = document.getElementById('outreach-bridge-url');
+        const bridgeTokenInput = document.getElementById('outreach-bridge-token');
+        const connectBtn = document.getElementById('outreach-connect-btn');
+        const startOutreachBtn = document.getElementById('outreach-start-btn');
+        const stopOutreachBtn = document.getElementById('outreach-stop-btn');
+        const discoverBtn = document.getElementById('outreach-discover-btn');
+        const gmailAuthBtn = document.getElementById('outreach-gmail-btn');
+        const statusBadge = document.getElementById('outreach-status-badge');
+        const setupAlerts = document.getElementById('outreach-setup-alerts');
+        const clientsBody = document.getElementById('outreach-clients-body');
+        const emailsBody = document.getElementById('outreach-emails-body');
+        const logsBox = document.getElementById('outreach-logs-box');
+        const outreachConfigForm = document.getElementById('outreach-config-form');
+        const outreachEnvForm = document.getElementById('outreach-env-form');
+
+        let outreachPollTimer = null;
+
+        function escapeHtml(val) {
+            return String(val ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function getBridgeBase() {
+            const raw = (bridgeUrlInput?.value || localStorage.getItem('sellbird_bridge_url') || 'http://127.0.0.1:5556').trim();
+            return raw.replace(/\/+$/, '');
+        }
+
+        function getBridgeToken() {
+            return (bridgeTokenInput?.value || localStorage.getItem('sellbird_bridge_token') || '').trim();
+        }
+
+        if (bridgeUrlInput) {
+            bridgeUrlInput.value = localStorage.getItem('sellbird_bridge_url') || 'http://127.0.0.1:5556';
+        }
+        if (bridgeTokenInput) {
+            bridgeTokenInput.value = localStorage.getItem('sellbird_bridge_token') || '';
+        }
+
+        async function outreachFetch(path, options = {}) {
+            const token = getBridgeToken();
+            if (!token) {
+                throw new Error('Enter your Sellbird Bridge Token and click Connect.');
+            }
+            const headers = Object.assign({
+                'Authorization': `Bearer ${token}`,
+            }, options.headers || {});
+            if (options.body && !headers['Content-Type']) {
+                headers['Content-Type'] = 'application/json';
+            }
+            let res;
+            try {
+                res = await fetch(`${getBridgeBase()}${path}`, {
+                    ...options,
+                    headers,
+                });
+            } catch (netErr) {
+                throw new Error(`Cannot reach bridge at ${getBridgeBase()}. Run start-outreach.bat / start-outreach.ps1 on your PC, or open http://127.0.0.1:5556/admin.html.`);
+            }
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.detail || data.message || `HTTP ${res.status}`);
+            }
+            return data;
+        }
+
+        function setOutreachBadge(label, color, bg) {
+            if (!statusBadge) return;
+            statusBadge.textContent = label;
+            statusBadge.style.color = color;
+            statusBadge.style.background = bg;
+        }
+
+        async function refreshOutreachStatus() {
+            if (!outreachSection) return;
+            try {
+                const st = await outreachFetch('/api/outreach/status');
+                const counts = st.counts || {};
+                document.getElementById('outreach-stat-companies').textContent = counts.companies ?? 0;
+                document.getElementById('outreach-stat-prospects').textContent = counts.prospects ?? 0;
+                document.getElementById('outreach-stat-verified').textContent = counts.verified_prospects ?? 0;
+                document.getElementById('outreach-stat-sent-today').textContent = `${counts.sent_today ?? 0} / ${counts.daily_limit ?? 50}`;
+                document.getElementById('outreach-stat-total-sent').textContent = `${counts.sent_outbox ?? 0} / ${(counts.pending_outbox ?? 0) + (counts.approved_outbox ?? 0)}`;
+
+                if (st.running) {
+                    setOutreachBadge(`Running (PID ${st.pid})`, '#10b981', 'rgba(16, 185, 129, 0.14)');
+                    if (startOutreachBtn) startOutreachBtn.disabled = true;
+                    if (stopOutreachBtn) stopOutreachBtn.disabled = false;
+                } else {
+                    setOutreachBadge('Stopped', '#f59e0b', 'rgba(245, 158, 11, 0.14)');
+                    if (startOutreachBtn) startOutreachBtn.disabled = false;
+                    if (stopOutreachBtn) stopOutreachBtn.disabled = true;
+                }
+
+                if (setupAlerts) {
+                    const issues = st.setup_issues || [];
+                    const modeText = st.autopilot ? 'Autopilot ON (auto-send)' : 'Manual Approval';
+                    const discText = st.discovery_running ? ' • Discovery active now...' : '';
+                    if (issues.length === 0) {
+                        setupAlerts.innerHTML = `<span style="color:#10b981; font-weight:700;">Ready:</span> Mail (${escapeHtml(st.email_provider)}), AI (${escapeHtml(st.brain_provider)}), and Verifier connected. Mode: <strong>${escapeHtml(modeText)}</strong>${escapeHtml(discText)}`;
+                    } else {
+                        setupAlerts.innerHTML = `<strong style="color:#f59e0b;">Setup checklist:</strong><ul style="margin:0.4rem 0 0 1.2rem;">${issues.map(i => `<li>${escapeHtml(i)}</li>`).join('')}</ul>`;
+                    }
+                }
+                return true;
+            } catch (err) {
+                setOutreachBadge('Bridge Disconnected', '#ef4444', 'rgba(239, 68, 68, 0.14)');
+                if (startOutreachBtn) startOutreachBtn.disabled = false;
+                if (stopOutreachBtn) stopOutreachBtn.disabled = true;
+                if (setupAlerts) {
+                    setupAlerts.innerHTML = `<span style="color:#ef4444; font-weight:600;">${escapeHtml(err.message)}</span> — Start the bridge via <code>start-outreach.ps1</code> or <code>python sellbird/outreach_bridge.py</code>.`;
+                }
+                return false;
+            }
+        }
+
+        async function refreshOutreachClients() {
+            if (!clientsBody) return;
+            try {
+                const data = await outreachFetch('/api/outreach/clients');
+                const rows = data.prospects || [];
+                if (rows.length === 0) {
+                    const companiesCount = (data.companies || []).length;
+                    clientsBody.innerHTML = `<tr><td colspan="5">${companiesCount} companies discovered so far; no individual contacts extracted yet. Click <strong>Start</strong> or <strong>Find Clients Now</strong>.</td></tr>`;
+                    return;
+                }
+                clientsBody.innerHTML = rows.map(p => {
+                    const fullName = `${p.first_name || ''} ${p.last_name || ''}`.trim() || 'Unknown';
+                    const companyName = p.company_name || '-';
+                    const domain = p.company_domain || '';
+                    const verStatus = p.email_status || 'guess';
+                    const verColor = verStatus === 'verified' ? '#10b981' : (verStatus === 'risky' ? '#f59e0b' : '#94a3b8');
+                    return `
+                        <tr>
+                            <td><strong>${escapeHtml(fullName)}</strong><br><span style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(p.title || '')}</span></td>
+                            <td>${escapeHtml(companyName)}<br><span style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(domain)}</span></td>
+                            <td>${p.email ? `<a href="mailto:${escapeHtml(p.email)}" style="color:var(--primary);">${escapeHtml(p.email)}</a>` : '-'}</td>
+                            <td><span style="color:${verColor}; font-weight:700; text-transform:uppercase; font-size:0.78rem;">${escapeHtml(verStatus)}</span></td>
+                            <td><span style="font-size:0.85rem; font-weight:600;">${escapeHtml(p.status || 'new')}</span></td>
+                        </tr>
+                    `;
+                }).join('');
+            } catch (_) {
+                // Status alert already informs the user if bridge is offline
+            }
+        }
+
+        async function refreshOutreachEmails() {
+            if (!emailsBody) return;
+            try {
+                const data = await outreachFetch('/api/outreach/emails');
+                const rows = data.emails || [];
+                if (rows.length === 0) {
+                    emailsBody.innerHTML = '<tr><td colspan="5">No emails queued or sent yet.</td></tr>';
+                    return;
+                }
+                emailsBody.innerHTML = rows.map(item => {
+                    const st = item.status || 'pending_review';
+                    const stColor = st === 'sent' ? '#10b981' : (st === 'failed' || st === 'rejected' ? '#ef4444' : '#6366f1');
+                    const ts = item.sent_at || item.send_at || item.created_at || '';
+                    const actions = st === 'pending_review'
+                        ? `<button type="button" class="btn-primary outreach-approve-btn" data-id="${escapeHtml(item.id)}" style="padding:0.3rem 0.65rem; border-radius:6px; border:none; cursor:pointer; font-size:0.78rem; margin-right:0.35rem;">Approve</button><button type="button" class="btn-danger outreach-reject-btn" data-id="${escapeHtml(item.id)}" style="padding:0.3rem 0.65rem; font-size:0.78rem;">Reject</button>`
+                        : (item.error ? `<span style="color:#ef4444; font-size:0.78rem;">${escapeHtml(item.error)}</span>` : '-');
+                    return `
+                        <tr>
+                            <td>${escapeHtml(item.to_email || '-')}</td>
+                            <td><strong>${escapeHtml(item.subject || '(no subject)')}</strong></td>
+                            <td><span style="color:${stColor}; font-weight:700; text-transform:uppercase; font-size:0.78rem;">${escapeHtml(st)}</span></td>
+                            <td style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(ts)}</td>
+                            <td>${actions}</td>
+                        </tr>
+                    `;
+                }).join('');
+
+                emailsBody.querySelectorAll('.outreach-approve-btn').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        await outreachFetch(`/api/outreach/outbox/${encodeURIComponent(btn.dataset.id)}/approve`, { method: 'POST' });
+                        refreshOutreachAll();
+                    });
+                });
+                emailsBody.querySelectorAll('.outreach-reject-btn').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        await outreachFetch(`/api/outreach/outbox/${encodeURIComponent(btn.dataset.id)}/reject`, { method: 'POST' });
+                        refreshOutreachAll();
+                    });
+                });
+            } catch (_) {}
+        }
+
+        async function refreshOutreachLogs() {
+            if (!logsBox) return;
+            try {
+                const data = await outreachFetch('/api/outreach/logs');
+                const lines = data.lines || [];
+                logsBox.textContent = lines.length ? lines.join('\n') : 'No log entries yet. Press Start to begin.';
+                logsBox.scrollTop = logsBox.scrollHeight;
+            } catch (_) {}
+        }
+
+        async function loadOutreachConfig() {
+            if (!outreachConfigForm) return;
+            try {
+                const cfg = await outreachFetch('/api/outreach/config');
+                document.getElementById('outreach-cfg-name').value = cfg.persona?.name || '';
+                document.getElementById('outreach-cfg-email').value = cfg.persona?.email || '';
+                document.getElementById('outreach-cfg-company').value = cfg.persona?.company || '';
+                document.getElementById('outreach-cfg-booking').value = cfg.product?.booking_url || '';
+                document.getElementById('outreach-cfg-desc').value = cfg.product?.description || '';
+                document.getElementById('outreach-cfg-industries').value = (cfg.icp?.industries || []).join(', ');
+                document.getElementById('outreach-cfg-titles').value = (cfg.icp?.titles || []).join(', ');
+                document.getElementById('outreach-cfg-geography').value = (cfg.icp?.geography || []).join(', ');
+                document.getElementById('outreach-cfg-provider').value = cfg.email?.provider || 'gmail';
+                document.getElementById('outreach-cfg-limit').value = cfg.email?.max_daily_sends || 50;
+                document.getElementById('outreach-cfg-mode').value = cfg.email?.require_approval ? 'approval' : 'autopilot';
+            } catch (_) {}
+            try {
+                const envSt = await outreachFetch('/api/outreach/env-status');
+                const k = envSt.keys || {};
+                document.getElementById('outreach-env-gmail-id').value = k.GMAIL_CLIENT_ID || '';
+                document.getElementById('outreach-env-gmail-secret').value = k.GMAIL_CLIENT_SECRET || '';
+                document.getElementById('outreach-env-smtp-host').value = k.SMTP_HOST || '';
+                document.getElementById('outreach-env-smtp-port').value = k.SMTP_PORT || '587';
+                document.getElementById('outreach-env-smtp-user').value = k.SMTP_USERNAME || '';
+                document.getElementById('outreach-env-smtp-pass').value = k.SMTP_PASSWORD || '';
+                document.getElementById('outreach-env-reoon').value = k.REOON_API_KEY || '';
+                document.getElementById('outreach-env-hunter').value = k.HUNTER_API_KEY || '';
+            } catch (_) {}
+        }
+
+        async function refreshOutreachAll() {
+            const ok = await refreshOutreachStatus();
+            if (ok) {
+                await Promise.all([
+                    refreshOutreachClients(),
+                    refreshOutreachEmails(),
+                    refreshOutreachLogs(),
+                ]);
+            }
+        }
+
+        function startOutreachPolling() {
+            if (outreachPollTimer) clearInterval(outreachPollTimer);
+            refreshOutreachAll();
+            loadOutreachConfig();
+            outreachPollTimer = setInterval(refreshOutreachAll, 5000);
+        }
+
+        function stopOutreachPolling() {
+            if (outreachPollTimer) {
+                clearInterval(outreachPollTimer);
+                outreachPollTimer = null;
+            }
+        }
+
+        if (connectBtn) {
+            connectBtn.addEventListener('click', () => {
+                localStorage.setItem('sellbird_bridge_url', getBridgeBase());
+                localStorage.setItem('sellbird_bridge_token', getBridgeToken());
+                refreshOutreachAll();
+                loadOutreachConfig();
+            });
+        }
+
+        if (startOutreachBtn) {
+            startOutreachBtn.addEventListener('click', async () => {
+                startOutreachBtn.disabled = true;
+                try {
+                    const modeVal = document.getElementById('outreach-cfg-mode')?.value || 'autopilot';
+                    const res = await outreachFetch('/api/outreach/start', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            autopilot: modeVal === 'autopilot',
+                            auto_discover: true,
+                        }),
+                    });
+                    if (res.warnings && res.warnings.length) {
+                        alert('Outreach started with notices:\n- ' + res.warnings.join('\n- '));
+                    }
+                    await refreshOutreachAll();
+                } catch (err) {
+                    alert('Could not start outreach: ' + err.message);
+                    startOutreachBtn.disabled = false;
+                }
+            });
+        }
+
+        if (stopOutreachBtn) {
+            stopOutreachBtn.addEventListener('click', async () => {
+                stopOutreachBtn.disabled = true;
+                try {
+                    await outreachFetch('/api/outreach/stop', { method: 'POST' });
+                    await refreshOutreachAll();
+                } catch (err) {
+                    alert('Could not stop outreach: ' + err.message);
+                    stopOutreachBtn.disabled = false;
+                }
+            });
+        }
+
+        if (discoverBtn) {
+            discoverBtn.addEventListener('click', async () => {
+                try {
+                    await outreachFetch('/api/outreach/discover', {
+                        method: 'POST',
+                        body: JSON.stringify({ provider: 'osm', limit: 50 }),
+                    });
+                    alert('Client discovery started in the background! Results will appear shortly.');
+                    refreshOutreachAll();
+                } catch (err) {
+                    alert('Discovery error: ' + err.message);
+                }
+            });
+        }
+
+        if (gmailAuthBtn) {
+            gmailAuthBtn.addEventListener('click', async () => {
+                try {
+                    const res = await outreachFetch('/api/outreach/gmail-auth', { method: 'POST' });
+                    alert(res.message || 'Gmail OAuth flow launched.');
+                } catch (err) {
+                    alert('Gmail OAuth error: ' + err.message);
+                }
+            });
+        }
+
+        if (outreachConfigForm) {
+            outreachConfigForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const splitCsv = (val) => val.split(',').map(s => s.trim()).filter(Boolean);
+                try {
+                    await outreachFetch('/api/outreach/config', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            persona: {
+                                name: document.getElementById('outreach-cfg-name').value.trim(),
+                                email: document.getElementById('outreach-cfg-email').value.trim(),
+                                company: document.getElementById('outreach-cfg-company').value.trim(),
+                            },
+                            product: {
+                                booking_url: document.getElementById('outreach-cfg-booking').value.trim(),
+                                description: document.getElementById('outreach-cfg-desc').value.trim(),
+                            },
+                            icp: {
+                                industries: splitCsv(document.getElementById('outreach-cfg-industries').value),
+                                titles: splitCsv(document.getElementById('outreach-cfg-titles').value),
+                                geography: splitCsv(document.getElementById('outreach-cfg-geography').value),
+                            },
+                            email: {
+                                provider: document.getElementById('outreach-cfg-provider').value,
+                                max_daily_sends: parseInt(document.getElementById('outreach-cfg-limit').value, 10) || 50,
+                                require_approval: document.getElementById('outreach-cfg-mode').value === 'approval',
+                            },
+                        }),
+                    });
+                    alert('Sellbird campaign & mail configuration saved!');
+                    refreshOutreachStatus();
+                } catch (err) {
+                    alert('Error saving configuration: ' + err.message);
+                }
+            });
+        }
+
+        if (outreachEnvForm) {
+            outreachEnvForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const smtpHost = document.getElementById('outreach-env-smtp-host').value.trim();
+                const smtpPort = document.getElementById('outreach-env-smtp-port').value.trim();
+                const smtpUser = document.getElementById('outreach-env-smtp-user').value.trim();
+                const smtpPass = document.getElementById('outreach-env-smtp-pass').value.trim();
+                try {
+                    const res = await outreachFetch('/api/outreach/env', {
+                        method: 'POST',
+                        body: JSON.stringify({
+                            GMAIL_CLIENT_ID: document.getElementById('outreach-env-gmail-id').value.trim(),
+                            GMAIL_CLIENT_SECRET: document.getElementById('outreach-env-gmail-secret').value.trim(),
+                            SMTP_HOST: smtpHost,
+                            SMTP_PORT: smtpPort,
+                            SMTP_USERNAME: smtpUser,
+                            SMTP_PASSWORD: smtpPass,
+                            IMAP_HOST: smtpHost === 'smtp.gmail.com' ? 'imap.gmail.com' : '',
+                            IMAP_PORT: smtpHost === 'smtp.gmail.com' ? '993' : '',
+                            IMAP_USERNAME: smtpUser,
+                            IMAP_PASSWORD: smtpPass,
+                            REOON_API_KEY: document.getElementById('outreach-env-reoon').value.trim(),
+                            HUNTER_API_KEY: document.getElementById('outreach-env-hunter').value.trim(),
+                        }),
+                    });
+                    alert('Saved credentials (' + (res.updated?.length ? res.updated.join(', ') : 'no changes') + ').');
+                    refreshOutreachStatus();
+                } catch (err) {
+                    alert('Error saving credentials: ' + err.message);
+                }
+            });
+        }
+
+        document.querySelectorAll('.outreach-subtab').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const target = btn.getAttribute('data-subtab');
+                document.querySelectorAll('.outreach-subtab').forEach(b => {
+                    b.classList.remove('btn-primary');
+                    b.classList.add('btn-outline');
+                });
+                btn.classList.remove('btn-outline');
+                btn.classList.add('btn-primary');
+                document.querySelectorAll('.outreach-subpanel').forEach(panel => {
+                    panel.style.display = panel.id === `outreach-panel-${target}` ? 'block' : 'none';
+                });
+            });
+        });
+
         // --- Admin Navigation Tabs Logic ---
         const tabs = document.querySelectorAll('.admin-sidebar a[href^="#"]');
         const sections = document.querySelectorAll('.admin-card');
@@ -1049,6 +1464,12 @@ document.addEventListener('DOMContentLoaded', () => {
                         s.style.display = 'none';
                     }
                 });
+
+                if (targetId === 'outreach') {
+                    startOutreachPolling();
+                } else {
+                    stopOutreachPolling();
+                }
             });
         });
     }

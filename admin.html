@@ -130,6 +130,7 @@
             <a href="#blogs"><i data-lucide="book-open"></i> Blog Posts</a>
             <a href="#materials"><i data-lucide="cpu"></i> Project Materials</a>
             <a href="#subscribers"><i data-lucide="users"></i> Subscribers</a>
+            <a href="#outreach"><i data-lucide="send"></i> Auto Outreach</a>
             <a href="finance.html" style="border: 1px solid var(--border-color); margin-top: 2rem; background: rgba(99, 102, 241, 0.05); color: var(--primary);"><i data-lucide="bar-chart-3"></i> Finance Panel</a>
             
             <div style="margin-top: 3rem; text-align: center;">
@@ -585,6 +586,242 @@
                             <tr><td colspan="4">Loading materials...</td></tr>
                         </tbody>
                     </table>
+                </div>
+            </section>
+
+            <!-- Automated Client Outreach (Sellbird) Section -->
+            <section id="outreach" class="admin-card" style="display:none;">
+                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1.5rem;">
+                    <div>
+                        <h2 style="margin-bottom: 0.35rem;">Automated Client Outreach <span style="font-size: 0.8rem; font-weight: 600; color: var(--primary); background: rgba(99,102,241,0.12); padding: 0.2rem 0.6rem; border-radius: 999px; margin-left: 0.4rem;">Sellbird Engine</span></h2>
+                        <p style="color: var(--text-muted); font-size: 0.9rem; margin: 0;">Automatically discovers target businesses, verifies decision-maker emails, and sends personalized emails through your mail from Start until Stop.</p>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+                        <span id="outreach-status-badge" style="padding: 0.4rem 0.9rem; border-radius: 999px; font-size: 0.85rem; font-weight: 700; background: rgba(148,163,184,0.15); color: #94a3b8;">Checking Bridge...</span>
+                        <button type="button" id="outreach-start-btn" class="btn-primary" style="padding: 0.65rem 1.25rem; border-radius: 10px; border: none; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem; background: linear-gradient(135deg, #10b981, #059669); color: #fff; font-weight: 700;">
+                            <i data-lucide="play" style="width: 16px; height: 16px;"></i> Start
+                        </button>
+                        <button type="button" id="outreach-stop-btn" class="btn-danger" style="padding: 0.65rem 1.25rem; border-radius: 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem; font-weight: 700;" disabled>
+                            <i data-lucide="square" style="width: 16px; height: 16px;"></i> Stop
+                        </button>
+                        <button type="button" id="outreach-discover-btn" class="btn-outline" style="padding: 0.6rem 1rem; border-radius: 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem;">
+                            <i data-lucide="search" style="width: 16px; height: 16px;"></i> Find Clients Now
+                        </button>
+                        <button type="button" id="outreach-gmail-btn" class="btn-outline" style="padding: 0.6rem 1rem; border-radius: 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 0.45rem;">
+                            <i data-lucide="mail" style="width: 16px; height: 16px;"></i> Connect Gmail
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Bridge Connection Bar -->
+                <div style="background: rgba(99, 102, 241, 0.05); border: 1px solid var(--border-color); border-radius: 14px; padding: 1.2rem; margin-bottom: 1.5rem;">
+                    <div style="display: grid; grid-template-columns: 1.2fr 1.5fr auto; gap: 1rem; align-items: end;">
+                        <div class="form-group">
+                            <label for="outreach-bridge-url" style="font-weight: 600; font-size: 0.85rem; display: block; margin-bottom: 0.35rem;">Sellbird Bridge URL</label>
+                            <input type="url" id="outreach-bridge-url" value="http://127.0.0.1:5556" placeholder="http://127.0.0.1:5556" style="width: 100%; padding: 0.65rem 0.85rem; border-radius: 8px; border: 1px solid #cbd5e1;">
+                        </div>
+                        <div class="form-group">
+                            <label for="outreach-bridge-token" style="font-weight: 600; font-size: 0.85rem; display: block; margin-bottom: 0.35rem;">Bridge Token (from <code>sellbird/data/bridge-token</code> or terminal)</label>
+                            <input type="password" id="outreach-bridge-token" placeholder="Paste bridge token..." style="width: 100%; padding: 0.65rem 0.85rem; border-radius: 8px; border: 1px solid #cbd5e1;">
+                        </div>
+                        <button type="button" id="outreach-connect-btn" class="btn-primary" style="padding: 0.7rem 1.2rem; border-radius: 8px; border: none; cursor: pointer; font-weight: 600;">Connect</button>
+                    </div>
+                    <div id="outreach-setup-alerts" style="margin-top: 0.9rem; font-size: 0.88rem; color: var(--text-muted);">
+                        Run <code>start-outreach.ps1</code> (or <code>python sellbird/outreach_bridge.py</code>) locally, then paste the printed Bridge Token and click Connect.
+                    </div>
+                </div>
+
+                <!-- Metrics Row -->
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;">
+                    <div style="padding: 1rem; border-radius: 12px; border: 1px solid var(--border-color); background: rgba(255,255,255,0.02);">
+                        <div style="font-size: 0.8rem; color: var(--text-muted);">Companies Found</div>
+                        <div id="outreach-stat-companies" style="font-size: 1.6rem; font-weight: 800;">0</div>
+                    </div>
+                    <div style="padding: 1rem; border-radius: 12px; border: 1px solid var(--border-color); background: rgba(255,255,255,0.02);">
+                        <div style="font-size: 0.8rem; color: var(--text-muted);">Contacts Found</div>
+                        <div id="outreach-stat-prospects" style="font-size: 1.6rem; font-weight: 800;">0</div>
+                    </div>
+                    <div style="padding: 1rem; border-radius: 12px; border: 1px solid var(--border-color); background: rgba(255,255,255,0.02);">
+                        <div style="font-size: 0.8rem; color: var(--text-muted);">Verified Emails</div>
+                        <div id="outreach-stat-verified" style="font-size: 1.6rem; font-weight: 800; color: #10b981;">0</div>
+                    </div>
+                    <div style="padding: 1rem; border-radius: 12px; border: 1px solid var(--border-color); background: rgba(255,255,255,0.02);">
+                        <div style="font-size: 0.8rem; color: var(--text-muted);">Sent Today / Limit</div>
+                        <div id="outreach-stat-sent-today" style="font-size: 1.6rem; font-weight: 800; color: var(--primary);">0 / 50</div>
+                    </div>
+                    <div style="padding: 1rem; border-radius: 12px; border: 1px solid var(--border-color); background: rgba(255,255,255,0.02);">
+                        <div style="font-size: 0.8rem; color: var(--text-muted);">Total Sent / Queued</div>
+                        <div id="outreach-stat-total-sent" style="font-size: 1.6rem; font-weight: 800;">0 / 0</div>
+                    </div>
+                </div>
+
+                <!-- Sub-navigation Tabs -->
+                <div style="display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1.25rem; border-bottom: 1px solid var(--border-color); padding-bottom: 0.75rem;">
+                    <button type="button" class="outreach-subtab btn-primary" data-subtab="clients" style="padding: 0.45rem 1rem; border-radius: 8px; border: none; cursor: pointer;">Discovered Clients</button>
+                    <button type="button" class="outreach-subtab btn-outline" data-subtab="emails" style="padding: 0.45rem 1rem; border-radius: 8px; cursor: pointer;">Sent &amp; Queued Emails</button>
+                    <button type="button" class="outreach-subtab btn-outline" data-subtab="config" style="padding: 0.45rem 1rem; border-radius: 8px; cursor: pointer;">Campaign &amp; Mail Settings</button>
+                    <button type="button" class="outreach-subtab btn-outline" data-subtab="logs" style="padding: 0.45rem 1rem; border-radius: 8px; cursor: pointer;">Live Engine Logs</button>
+                </div>
+
+                <!-- Subtab 1: Discovered Clients -->
+                <div id="outreach-panel-clients" class="outreach-subpanel">
+                    <div style="overflow-x: auto;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Contact</th>
+                                    <th>Company &amp; Domain</th>
+                                    <th>Email</th>
+                                    <th>Verification</th>
+                                    <th>Outreach Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="outreach-clients-body">
+                                <tr><td colspan="5">Connect to Sellbird Bridge to view discovered clients.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Subtab 2: Sent & Queued Emails -->
+                <div id="outreach-panel-emails" class="outreach-subpanel" style="display:none;">
+                    <div style="overflow-x: auto;">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Recipient</th>
+                                    <th>Subject</th>
+                                    <th>Status</th>
+                                    <th>Time / Info</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="outreach-emails-body">
+                                <tr><td colspan="5">No emails queued or sent yet.</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Subtab 3: Campaign & Mail Settings -->
+                <div id="outreach-panel-config" class="outreach-subpanel" style="display:none;">
+                    <form id="outreach-config-form">
+                        <div class="form-grid" style="margin-bottom: 1rem;">
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.88rem;">Sender Name</label>
+                                <input type="text" id="outreach-cfg-name" required style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.88rem;">Sender Email</label>
+                                <input type="email" id="outreach-cfg-email" required style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                        </div>
+                        <div class="form-grid" style="margin-bottom: 1rem;">
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.88rem;">Company Name</label>
+                                <input type="text" id="outreach-cfg-company" required style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.88rem;">Booking / Contact URL</label>
+                                <input type="url" id="outreach-cfg-booking" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                        </div>
+                        <div class="form-grid" style="margin-bottom: 1rem;">
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.88rem;">Target Industries (comma separated)</label>
+                                <input type="text" id="outreach-cfg-industries" placeholder="Fitness Studio, Dental Clinic, Restaurant" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.88rem;">Target Decision-Maker Titles (comma separated)</label>
+                                <input type="text" id="outreach-cfg-titles" placeholder="Founder, Owner, Managing Director" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                        </div>
+                        <div class="form-grid" style="margin-bottom: 1rem;">
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.88rem;">Target Cities / Geography (comma separated)</label>
+                                <input type="text" id="outreach-cfg-geography" placeholder="Erode, Tamil Nadu, Coimbatore, Tamil Nadu" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.88rem;">Mail Provider</label>
+                                <select id="outreach-cfg-provider" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;">
+                                    <option value="gmail">Gmail / Google Workspace (OAuth)</option>
+                                    <option value="smtp">Custom SMTP / App Password</option>
+                                    <option value="microsoft">Microsoft 365 (OAuth)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-grid" style="margin-bottom: 1.25rem;">
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.88rem;">Daily Send Limit</label>
+                                <input type="number" id="outreach-cfg-limit" min="1" max="500" value="50" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.88rem;">Sending Behavior</label>
+                                <select id="outreach-cfg-mode" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;">
+                                    <option value="autopilot">Autopilot (Auto-send until Stop is pressed)</option>
+                                    <option value="approval">Manual Approval (Hold in queue for review)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 1.25rem;">
+                            <label style="font-weight: 600; font-size: 0.88rem;">Service Description (used by Sellbird writer)</label>
+                            <textarea id="outreach-cfg-desc" rows="2" style="width: 100%; padding: 0.75rem; border-radius: 8px; border: 1px solid #ddd;"></textarea>
+                        </div>
+                        <button type="submit" class="btn-primary" style="padding: 0.7rem 1.4rem; border-radius: 8px; border: none; cursor: pointer; font-weight: 700;">Save Sellbird Config</button>
+                    </form>
+
+                    <hr style="margin: 2rem 0; border: none; border-top: 1px solid var(--border-color);">
+
+                    <h3 style="margin-bottom: 0.4rem;">Mail &amp; Verifier Credentials (<code>sellbird/.env</code>)</h3>
+                    <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 1.2rem;">Fill either Gmail OAuth (Client ID + Secret, then click Connect Gmail above) OR Gmail/Custom SMTP (e.g. <code>smtp.gmail.com</code> port <code>587</code> with a Gmail App Password), plus one email verifier key.</p>
+                    <form id="outreach-env-form">
+                        <div class="form-grid" style="margin-bottom: 1rem;">
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.85rem;">Gmail OAuth Client ID</label>
+                                <input type="text" id="outreach-env-gmail-id" placeholder="xxxx.apps.googleusercontent.com" style="width: 100%; padding: 0.7rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.85rem;">Gmail OAuth Client Secret</label>
+                                <input type="password" id="outreach-env-gmail-secret" placeholder="GOCSPX-..." style="width: 100%; padding: 0.7rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                        </div>
+                        <div class="form-grid" style="margin-bottom: 1rem;">
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.85rem;">SMTP Host (optional)</label>
+                                <input type="text" id="outreach-env-smtp-host" placeholder="smtp.gmail.com" style="width: 100%; padding: 0.7rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.85rem;">SMTP Port</label>
+                                <input type="text" id="outreach-env-smtp-port" placeholder="587" style="width: 100%; padding: 0.7rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                        </div>
+                        <div class="form-grid" style="margin-bottom: 1rem;">
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.85rem;">SMTP Username / Gmail Address</label>
+                                <input type="text" id="outreach-env-smtp-user" placeholder="youngtechnology.gobi@gmail.com" style="width: 100%; padding: 0.7rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.85rem;">SMTP Password / App Password</label>
+                                <input type="password" id="outreach-env-smtp-pass" placeholder="16-char Google App Password" style="width: 100%; padding: 0.7rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                        </div>
+                        <div class="form-grid" style="margin-bottom: 1.25rem;">
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.85rem;">Reoon Verifier API Key (600/mo free)</label>
+                                <input type="password" id="outreach-env-reoon" placeholder="Reoon API key" style="width: 100%; padding: 0.7rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                            <div class="form-group">
+                                <label style="font-weight: 600; font-size: 0.85rem;">Hunter / ZeroBounce API Key (optional)</label>
+                                <input type="password" id="outreach-env-hunter" placeholder="Hunter API key" style="width: 100%; padding: 0.7rem; border-radius: 8px; border: 1px solid #ddd;">
+                            </div>
+                        </div>
+                        <button type="submit" class="btn-primary" style="padding: 0.7rem 1.4rem; border-radius: 8px; border: none; cursor: pointer; font-weight: 700;">Save Mail &amp; Verifier Keys</button>
+                    </form>
+                </div>
+
+                <!-- Subtab 4: Live Logs -->
+                <div id="outreach-panel-logs" class="outreach-subpanel" style="display:none;">
+                    <pre id="outreach-logs-box" style="background: #0b1020; color: #cbd5e1; padding: 1.2rem; border-radius: 12px; max-height: 380px; overflow: auto; font-size: 0.82rem; line-height: 1.5; margin: 0;">Waiting for logs...</pre>
                 </div>
             </section>
 
